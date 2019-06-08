@@ -54,5 +54,5 @@ Los cortes procesados, cancelados van a con error van a parar a una lista de his
 Tanto la lista principal como el historial van a tener filtros.
 Los filtros pueden ser por todos los atributos del Corte
 
-## Busqueda
+## Búsqueda
 Se va a poder hacer búsqueda por descripción tanto en la lista principal como en el historial.
