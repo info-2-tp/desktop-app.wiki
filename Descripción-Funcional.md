@@ -1,6 +1,4 @@
-# Descripción funcional
-
-## Glosario
+# Glosario
 * **App:** Esta aplicación desktop
 * **Bloque:** Bloque de goma espuma 
 * **Corte:** Representa cómo se va a cortar un bloque de goma espuma, incluye la altura del bloque y la altura de los cortes que se le va a hacer.
@@ -34,7 +32,7 @@ Se pueden cargar Cortes en forma manual o en forma batch
 * **Procesando:** El Corte fue entregado a la Maquina y esta está haciendo el corte.
 * **Terminado:** El Corte ya se realizó (estos cortes no aparecen en la lista).
 * **Cancelado:** Se canceló el corte (estos cortes no aparecen en la lista).
-* **Error:** El Corte se entregó a la Maquina, pero esta informó un error.
+* **Error:** El Corte se entregó a la Maquina, pero esta informó un error (estos cortes no aparecen en la lista).
 
 ## Atributos de los Cortes 
 * **Id:** Identifica univocamente un Corte
@@ -44,4 +42,10 @@ Se pueden cargar Cortes en forma manual o en forma batch
 
 ## Acciones sobre los Cortes
 * **Mover:** Se puede cambiar la posición del corte en la lista, para darle mas prioridad a determinado corte.
-* **Editar:** Se pueden modificar los atributos del Corte 
+* **Editar:** Se pueden modificar los atributos del Corte salvo el "Id", el estado puede cambiarse a "Ingresado", "Listo" o "Cancelado".
+* **Cancelar:** Se pone el estado en estado "Cancelado" y se saca de la lista.
+
+## Historial de Cortes
+Los cortes procesados, cancelados van a con error van a parar a una lista de historial de cortes
+
+##  
