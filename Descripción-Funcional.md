@@ -5,7 +5,7 @@
 * **Maquina:** Sistema embebido, la cortadora y su software.
 
 
-## Funcionalidad Básica
+# Funcionalidad Básica
 El sistema va a organizar los diferentes cortes que se van a ir programando para que la Maquina los tome.
 Cuando la Maquina pida un corte por (por usb) esta va a buscar en una lista ordenada el primer corte que cumpla con la altura del bloque, y lo entrega a la maquina (por usb) cambiando el estado del corte a "procesando".
 
@@ -39,6 +39,7 @@ Se pueden cargar Cortes en forma manual o en forma batch
 * **Altura:** Altura del Bloque en milímetros
 * **Cortes:**  Lista de tamaños de cortes en milímetros
 * **Estado:** Estado del Corte
+* **Descripción:** (Opcional) para que se pueda buscar un campo especifico.
 
 ## Acciones sobre los Cortes
 * **Mover:** Se puede cambiar la posición del corte en la lista, para darle mas prioridad a determinado corte.
@@ -48,4 +49,10 @@ Se pueden cargar Cortes en forma manual o en forma batch
 ## Historial de Cortes
 Los cortes procesados, cancelados van a con error van a parar a una lista de historial de cortes
 
-##  
+# Funcionalidad Secundaria
+## Filtros
+Tanto la lista principal como el historial van a tener filtros.
+Los filtros pueden ser por todos los atributos del Corte
+
+## Busqueda
+Se va a poder hacer búsqueda por descripción tanto en la lista principal como en el historial.
