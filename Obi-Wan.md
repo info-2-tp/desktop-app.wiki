@@ -70,7 +70,7 @@ signals:
     void newCut(int cutSize);
     void newAck();
 ```
-*Estos 3 son los eventos que van a llegar a qml desde la app, son para el dibujito del cubo, en el codigo c++ se ejecuta escribiendo `emit newCubePrepare(300);` por ejemplo para mandar el evento de que hay un nuevo cubo de 300mm*
+*Estos 3 son los eventos que van a llegar a qml desde la app, son para el dibujito del cubo, en el codigo c++ se ejecuta escribiendo `this->newCubePrepare(300);` por ejemplo para mandar el evento de que hay un nuevo cubo de 300mm*
 
 ```c++
 public slots:
@@ -135,3 +135,192 @@ void ObiWanApplication::newJob(QString name, unsigned int quantity, unsigned int
 }
 ``` 
 *Este metodo es el que se ejecuta desde **QML**, es el que se ejecuta cuando creas un nuevo Job desde el popup de creacion de jobs, fijense que lo unico que hace es agarrar los datos del formulario y los pasa a variables en C y se las pasa al **JobPresenter**, acá se ve como las acciones de la vista van a **ObiWanApplication** y esta se la pasa a **JobPresenter** para que modifique el model, en este caso agregar un nuevo Job a la base de datos.*
+
+# main.qml
+Es la vista de la app, acá se define (declarativamente) como se va a dibujar todo, ademas puede ejecutar funciones en codigo qml (parecido a javascript).
+  
+```qml
+function prepareCube(cubeSize) {
+        if (mainWindow.r2d2) mainWindow.r2d2.destroy();
+        mainWindow.r2d2 = Qt.createQmlObject('R2d2 {
+        id: r2d2
+        anchors.centerIn: parent
+        title: "R2D2"
+        modal: true
+        closePolicy: "CloseOnEscape"
+        }', mainWindow, 'lastObject');
+        mainWindow.r2d2.open();
+        mainWindow.r2d2.cube_size = cubeSize;
+    }
+
+    function showNewCut(cutSize) {
+        mainWindow.r2d2.newCut(cutSize);
+    }
+
+    function ack() {
+        mainWindow.r2d2.ack();
+        setTimeout(destroyR2d2, 3000);
+    }
+
+    function destroyR2d2() {
+        mainWindow.r2d2.destroy();
+        mainWindow.r2d2 = null;
+    }
+```
+*Son funciones de qml, en este caso son dunciones relacionadas con el cubo*
+
+```qml
+Connections {
+        target: app
+        onNewCubePrepare: {
+            prepareCube(cubeSize)
+        }
+    }
+
+    Connections {
+        target: app
+        onNewCut: {
+            showNewCut(cutSize)
+        }
+    }
+
+    Connections {
+        target: app
+        onNewAck: {
+            ack()
+        }
+    }
+```
+*Acá se declaran los eventos que estaban en el codigo c++.
+* **target:** Es quien lanza (o de donde viene) el evento, en este caso viene de app (app es lo que le pasamos en el main.cpp, es **ObiWanApplication**)
+* **onNewxxx:** es el evento, esto se relaciona con con c++ por convención, o sea se sabe que evento es por el nombre, con "on" como prefijo, por ejemplo, onNewAck es el evento newAck que está definido en signals: del obiwanapplication.h*.
+
+Por ultimo lo que está entre {} es el codigo que se va a ejecutar en ese evento, en el ejemplo de onNewAck se va a llamar a la funcion "ack()" declarada mas arriba.
+
+# El resto de los QML
+Nada, fijense, jajaja son mas triviales y el nombre dice que son.
+
+# JobPresente
+Bueno, ya lo habia explicado anteriormente, es el enlace entre el modelo y la vista, este se comunica con la capa del modelo para hacer las tareas y con la capa de la vista para avisar de cambios.
+Tiene varios colaboradores, para la comunicación con la base de datos se comunica con **JobRepository**, para la comunicación con R2D2 se comunica con **JobDeliveryManager** y para la comunicación con la vista se comunica con **JobManager** (ObiWanApplication).
+
+```c++
+void JobPresenter::r2d2Working(unsigned int cube_size) {
+    this->manager->r2d2IsCutting(cube_size);
+}
+
+void JobPresenter::cut(uint16_t cut_size) {
+    this->manager->newCut(cut_size);
+}
+```
+*Estos metodos los ejecuta **JobDeliveryManager** y lo que hacen es decirle a **JobManager**(ObiWanApplication) que r2d2 mando el mensaje de nuevo cubo o nuevo corte (esto es para el dibujito del cubo).*
+
+```c++
+void JobPresenter::adjustJobs(uint32_t height, uint32_t remainder, QList<Job> &jobs) {
+    for (int i = 0; i < jobs.length(); i++) {
+        Job job = jobs.at(i);
+        if (job.getHeightInMillis() == height && job.getRemaining_quantity() >= remainder) {
+            updateJobWithNewReserved(job, job.getReserved() + remainder, jobs);
+            return;
+        }
+    }
+}
+
+void JobPresenter::updateJobWithNewReserved(Job &job, uint32_t reserved, QList<Job> &jobs) {
+    Job newJob = Job(job.getId(), job.getName(), job.getHeight(), job.getQuantity(), job.getDate(), job.getRemaining_quantity(), reserved, job.getMeasure(), IN_PROGRESS, job.getPriority());
+    if (newJob.getReserved() == newJob.getRemaining_quantity()) {
+        jobs.pop_front();
+    } else {
+        jobs.replace(jobs.indexOf(job), newJob);
+    }
+
+    repo.update(newJob);
+}
+```
+*Estos metodos se ejecutan una vez que se envían a r2d2 los cortes que tiene que hacer, los jobs se ponen en un estado de reserva, porque se supone que se está haciendo el corte, pero todavia r2d2 no mandó el ack.*
+
+```c++
+bool JobPresenter::buildRoutine(routine_source_t source, QList<Job> &jobs, routine_source_t *remaining, routine_t *routine) {
+    if (jobs.isEmpty()) {
+        return false;
+    }
+    Job job = jobs.first();
+    unsigned int cuts = min(job.getAvailable_quantity(), getCuts(source, job.getHeightInMillis()));
+    if (cuts == 0) {
+        jobs.pop_front();
+        return buildRoutine(source, jobs, remaining, routine);
+    }
+    updateJobWithNewReserved(job, job.getReserved() + cuts, jobs);
+
+    routine->cant = routineCants(cuts, source.block_count);
+    routine->height = job.getHeightInMillis();
+
+    uint32_t remainder = routine->cant*source.block_count - cuts;
+
+    if (remainder) {
+        adjustJobs(routine->height, remainder, jobs);
+    }
+    remaining->block_height-= routine->cant*routine->height;
+    if (remaining->block_height == 0) routine->cant--;
+    return true;
+}
+```
+*Este metodo es el que calcula las rutinas (los cortes) en base a los cubos y tamaños, es el que hace toda la logica de seleccionar los cortes.*
+
+```c++
+Job* JobPresenter::createJob(string name,unsigned int quantity,unsigned int size, Measure measure, State state, Priority priority, time_t date) {
+    Job* job = new Job(name, size, quantity, date, measure, state, priority);
+    *job = repo.save(*job);
+    manager->refreshJobs();
+    return job;
+}
+```
+*Este metodo crea un nuevo Job y lo guarda en la base de datos, en este caso usa **JobRepository** para persistir en la db. Tambien le dice a **JobManager** que refresque la pantalla porque hubo un cambio en el modelo*
+
+```c++
+void JobPresenter::revertOldRoutines() {
+    repo.revertInProgress();
+    manager->refreshJobs();
+}
+```
+*Este metodo vuelve a poner en listos los jobs que estaban reservados porque se estában cortando, esto pasa cuando se manda un nuevo cubo, pero todavia no se recibio el ack del anterior, se supone que nunca se realizaron los cortes.*
+
+```c++
+QList<routine_t> JobPresenter::getRoutine(routine_source_t source) {
+    QList<routine_t> routines = QList<routine_t>();
+    routine_source_t remaining;
+    remaining.block_count = source.block_count;
+    remaining.block_height = source.block_height;
+    cout << "get routine for " << +source.block_count << " bloques, de " << source.block_height << " milimetros" << endl;
+    QList<Job> jobs = repo.findPriorizedWithState(READY);
+    bool shouldContinue = true;
+    while(shouldContinue && !jobs.isEmpty()) {
+        routine_t routine;
+        shouldContinue = buildRoutine(remaining, jobs, &remaining, &routine);
+        if (shouldContinue) {
+            routines.append(routine);
+            cout << "routine: " << +routine.cant << " vueltas de tamaño " << routine.height << " milimetros" << endl;
+        }
+    }
+    manager->refreshJobs();
+    return routines;
+}
+```
+*Este metodo se ejecuta cuando r2d2 pide cortes, busca en la base de datos priorizando por prioridad y fecha y ejecuta el metodo **buildRoutine** para que arme las rutinas*
+
+```c++
+void JobPresenter::successInProgressJobs() {
+    QList<Job> jobs = repo.getInProgressJobs();
+    while(!jobs.isEmpty()) {
+        Job job = jobs.takeFirst();
+        uint32_t remaining = job.getRemaining_quantity() - job.getReserved();
+        State state = remaining ? READY : COMPLETED;
+        Job newJob = Job(job.getId(), job.getName(), job.getHeight(), job.getQuantity(), job.getDate(), remaining, 0, job.getMeasure(), state, job.getPriority());
+        repo.update(newJob);
+    }
+    manager->refreshJobs();
+    manager->ack();
+}
+```
+*Este metodo se ejecuta cuando r2d2 manda el ack, actualiza los jobs que se ejecutaron y manda el ack a **JobManager** para que el dibujo del cubo se actualice.*
+
