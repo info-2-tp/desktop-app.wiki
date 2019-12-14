@@ -41,3 +41,12 @@ app.exec();
 app.terminate();
 ```
 *Ejecuta el while principal (basicamente le da run a la app) y la ultima es nuestra seria el destructor*
+
+# ObiWanApplication
+Es la aplicación en si (main.cpp es solo para inicializarla).
+Esta tiene un colaborador (se le dice colaborador a los objetos que recibe con los que va a trabajar).
+* **ObiWanApplication:** se para del lado de la vista, todo evento en la vista lo captura **ObiWanApplication** y se lo pasa al **JobPresenter** para que haga lo que tenga que hacer.
+A su vez, modifica la vesta dependiendo de lo que le diga el **JobPresenter**.
+
+* **JobPresenter:** Se para del lado del modelo, todo cambio en el modelo lo agarra el presenter y se lo envía a **ObiWanApplication** para que haga los cambio de la vista.
+A su vez, modifica el modelo dependiendo de lo que le diga **ObiWanApplication**.
