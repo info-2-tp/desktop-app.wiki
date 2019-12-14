@@ -324,3 +324,103 @@ void JobPresenter::successInProgressJobs() {
 ```
 *Este metodo se ejecuta cuando r2d2 manda el ack, actualiza los jobs que se ejecutaron y manda el ack a **JobManager** para que el dibujo del cubo se actualice.*
 
+# JobDeliveryManager
+Este objeto es el que se encarga de informarle al **JobPresenter** todo lo que está pasando con R2D2.
+Lo hace comunicandose con el Thread que está escuchando en el puerto serial.
+Lo que hace es recibir eventos del Thread y comunicarle a **JobPresenter** Ademas se encarga de la orquestación de los mensajes de R2D2, o sea cuando recibe un header, sabe que viene despues y prepara los listeners para que escuchen determinado evento.
+
+```c++
+routine_t* buildRoutines(QList<routine_t> routineList) {
+    routine_t* routines = static_cast<routine_t*>(calloc(routineList.length(), sizeof (routine_t)));
+    for (int i = 0; i < routineList.size(); i++) {
+        routines[i] = routineList.at(i);
+    }
+    return routines;
+}
+```
+*Este metodo lo unico que hace es recibir la lista de rutinas y transformarla en la estructura de datos que conoce r2d2 `routine_t`.*
+
+```c++
+JobsDeliveryManager::JobsDeliveryManager(JobPresenter* jobPresenter)
+{
+    this->jobPresenter = jobPresenter;
+    this->usbListener = new UsbHandler();
+    this->waitMessageHeader();
+}
+```
+*Es el constructor, recibe el **JobPResenter** e instancia el **UsbHandler** (es el Thread que está escuchando en el puerto serial). Por último se queda escuchando eventos que lanza **UsbHandler** cuando hay un nuevo header*
+
+```c++
+void JobsDeliveryManager::waitMessageHeader() {
+    this->currentConnection = QObject::connect(this->usbListener, SIGNAL(newMessage()), this, SLOT(newMessageHeader()), Qt::QueuedConnection);
+    this->usbListener->listen(&header, sizeof (message_header_t));
+}
+
+void JobsDeliveryManager::waitRoutineSource() {
+    this->currentConnection = QObject::connect(this->usbListener, SIGNAL(newMessage()), this, SLOT(newRoutineRequest()), Qt::QueuedConnection);
+    this->usbListener->listen(&routine_source, sizeof (routine_source_t));
+}
+
+void JobsDeliveryManager::waitCut() {
+    this->currentConnection = QObject::connect(this->usbListener, SIGNAL(newMessage()), this, SLOT(newCut()), Qt::QueuedConnection);
+    this->usbListener->listen(&cut_size, sizeof (cut_size));
+}
+```
+*Los métodos waitxxx se quedan escuchando los mensajes que vienen de r2d2 gracias al **UsbHandler**, el metodo connect dice que cuando se ejecute el metodo **newMessage** de **UsbHandler** que se ejecute tambien el metodo **newRoutineRequest** (o el que sea) de "this", finalmente con `this->usbListener->listen` le dice al **UsbHandler** que lo que escuche lo ponga en variable que le pasamos.*
+
+```c++
+void JobsDeliveryManager::newMessageHeader() {
+    QObject::disconnect(this->currentConnection);
+    cout << "Header -> tipo: " << +header.type << " tamaño: " << header.size << endl;
+    if (ROUTINE_SOURCE_MESSAGE == header.type) this->waitRoutineSource();
+    if (ACK == header.type) this->ack();
+    if (PING == header.type) this->pong();
+    if (CUT_MESSAGE == header.type) this->waitCut();
+}
+```
+*Este método es el que se ejecuta cuando llega el header, evalua el tipo y ejecuta lo que tenga que hacer, en los casos en los que seguido del header llegan datos, se ejecuta el waitxxx, en los caso en los que no se espera nada, como son los casos de ping y ack solo ejecuta el metodo correspondiente.*
+
+```c++
+void JobsDeliveryManager::newRoutineRequest() {
+    QObject::disconnect(this->currentConnection);
+    cout << "Bloques: " << +routine_source.block_count << " tamaño: " << routine_source.block_height << endl;
+    this->jobPresenter->r2d2Working(routine_source.block_height);
+    revertOldRoutines();
+    QList<routine_t> routineList = this->jobPresenter->getRoutine(routine_source);
+    routine_t* routines = buildRoutines(routineList);
+    message_header_t header;
+    header.type = ROUTINE_MESSAGE;
+    header.size = sizeof(routine_t)*static_cast<uint16_t>(routineList.length());
+    this->usbListener->send(&header, sizeof (header));
+    this->usbListener->send(routines, header.size);
+    free(routines);
+    this->waitMessageHeader();
+}
+```
+*Es el que le dice a **JobPresenter** que arme las rutinas para mandar a r2d2, tambien le dice que tiene que actualizar el cubo, por ultimo manda la rutina a r2d2 en `    this->usbListener->send(&header, sizeof (header));
+    this->usbListener->send(routines, header.size);` y luego se queda esperando el siguiente header con `    this->waitMessageHeader();`*
+
+```c++
+oid JobsDeliveryManager::newCut() {
+    QObject::disconnect(this->currentConnection);
+    this->jobPresenter->cut(cut_size);
+    this->waitMessageHeader();
+}
+
+void JobsDeliveryManager::ack() {
+    cout << "Recibiendo ACK" << endl;
+    this->jobPresenter->successInProgressJobs();
+    this->waitMessageHeader();
+}
+
+void JobsDeliveryManager::pong() {
+    cout << "Recibiendo PING" << endl;
+    message_header_t header;
+    header.type = PONG;
+    header.size = 0;
+    this->usbListener->send(&header, sizeof (header));
+    this->waitMessageHeader();
+}
+```
+*Son los que atienden los correspondientes mensajes*
+
