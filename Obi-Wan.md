@@ -80,3 +80,58 @@ public slots:
 *Esto es parecido a signals pero al revez, o sea son metodos en c++ que se ejecutan desde qml*
 
 ## obiwanapplication.cpp
+```c++
+ObiWanApplication::ObiWanApplication(int argc, char* argv[]): QGuiApplication (argc, argv), jobPresenter(*this) {
+    this->deliveryManager = new JobsDeliveryManager(&jobPresenter);
+}
+```
+*Es el constructor, crea una instancia de **JobPresenter** y una de **JobsDeliveryManager**, y a este último le pasa el **JobPresenter**. El **JobsDeliveryManager** no interactua directamente con **ObiWanApplication** sino a travez del **JobPresenter** ahi es donde se ve la separación de capas.*
+
+```c++
+void ObiWanApplication::new_cube(unsigned int cube_size) {
+    this->setNewCubeSize(cube_size);
+    this->newCubePrepare(cube_size);
+}
+
+void ObiWanApplication::new_cut(uint16_t cut_size) {
+    this->setCutSize(cut_size);
+    this->newCut(cut_size);
+}
+
+void ObiWanApplication::new_ack() {
+    this->newAck();
+}
+```
+*Estos metodos son los que se ejecutan para lanzar el evento a qml, los setxxx son simplemente setters de variable, de hecho ni hacen falta y los newxxx son los metodos que van a hacer el "emit" del evento correspondiente para que le llegue a qml.*
+  
+```c++
+void JobManager::refreshJobs() {
+    static_cast<ObiWanApplication*>(this)->getModel().select();
+}
+```
+*Este metodo es el que hace el refresh de los datos de la planilla, cada vez que el **JobPresenter** sabe que cambío algo en los jobs, ejecuta este metodo para que la app refresque la planilla.*
+**Nota:** Notar que este metodo es de **JobManager** o sea, es un metodo de **ObiWanApplication** que entiende **JobPresenter**.*
+
+```c++
+void JobManager::r2d2IsCutting(unsigned int cube_size) {
+    cout << "Cortando cubo de " << cube_size << " milimetros" << endl;
+    static_cast<ObiWanApplication*>(this)->new_cube(cube_size);
+}
+
+void JobManager::newCut(uint16_t cut_size){
+    cout << "Nuevo Corte de " << cut_size << " milimetros" << endl;
+    static_cast<ObiWanApplication*>(this)->new_cut(cut_size);
+}
+
+void JobManager::ack(){
+    static_cast<ObiWanApplication*>(this)->new_ack();
+}
+```
+*Son los metodos que ejecuta **JobPresenter** cuando se entera que **R2D2** mando los mensajes newCube, newCut y ack, son para el dibujito del cubo. Estos metodos solo llaman a otros metodos pero de **ObiWanApplication**, por eso se hace el casteo.*
+
+```c++
+void ObiWanApplication::newJob(QString name, unsigned int quantity, unsigned int size, int measure, int state, int priority, QDateTime date) {
+    this->jobPresenter.createJob(name.toStdString(), quantity, size, Measure(measure), State(state), Priority(priority), date.toTime_t());
+}
+``` 
+*Este metodo es el que se ejecuta desde **QML**, es el que se ejecuta cuando creas un nuevo Job desde el popup de creacion de jobs, fijense que lo unico que hace es agarrar los datos del formulario y los pasa a variables en C y se las pasa al **JobPresenter**, acá se ve como las acciones de la vista van a **ObiWanApplication** y esta se la pasa a **JobPresenter** para que modifique el model, en este caso agregar un nuevo Job a la base de datos.*
