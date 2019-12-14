@@ -493,3 +493,29 @@ UsbHandler::~UsbHandler() {
 ```
 *En el destructor stopea el thread y lo apaga.*
 
+# JobRepository
+Ble, los nombres de los metodos lo dicen, insert, update, etc...
+Cada uno hace un insert, update, etc en la base de datos.
+
+# sqliteconnection
+Tiene un metodo solo, se ejecuta para crear la base de datos.
+
+```c++
+db->setDatabaseName(QCoreApplication::applicationDirPath() + "/obi-wan-sqlite_v0_3.db");
+``` 
+*Instancia la base de datos, pasandole el nombre del archivo.*
+
+```c++
+QSqlQuery query;
+    query.exec("create table job (id integer primary key,"
+               "name text,"
+               "height integer,"
+               "measure integer,"
+               "quantity integer,"
+               "state integer,"
+               "remaining_quantity integer,"
+               "reserved_quantity integer,"
+               "date integer,"
+               "priority integer)");
+```
+*Si no existe la tabla, la crea.*
