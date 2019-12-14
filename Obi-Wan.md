@@ -200,7 +200,7 @@ Por ultimo lo que está entre {} es el codigo que se va a ejecutar en ese evento
 # El resto de los QML
 Nada, fijense, jajaja son mas triviales y el nombre dice que son.
 
-# JobPresente
+# JobPresenter
 Bueno, ya lo habia explicado anteriormente, es el enlace entre el modelo y la vista, este se comunica con la capa del modelo para hacer las tareas y con la capa de la vista para avisar de cambios.
 Tiene varios colaboradores, para la comunicación con la base de datos se comunica con **JobRepository**, para la comunicación con R2D2 se comunica con **JobDeliveryManager** y para la comunicación con la vista se comunica con **JobManager** (ObiWanApplication).
 
@@ -423,4 +423,73 @@ void JobsDeliveryManager::pong() {
 }
 ```
 *Son los que atienden los correspondientes mensajes*
+
+# UsbHandler
+Es un Thread que se queda escuchando en el puerto serial usando **QSerialPort**
+
+```c++
+signals:
+    void newMessage();
+```
+*Esa es la señal (evento) que se envía cuando se llena el buffer que le pasan en "listen"*
+
+```c++
+void UsbHandler::configure() {
+    QSettings settings(CONFIG_FILE, QSettings::IniFormat);
+    serialPort.setPortName(settings.value(SERIAL_PORT_NAME).toString());
+    serialPort.setBaudRate(settings.value(BAUD_RATE_NAME).toInt());
+    if (!serialPort.open(QIODevice::ReadWrite)) {
+            cout << QObject::tr("Failed to open, error: %1").arg(serialPort.error()).toStdString() << endl;
+    }
+}
+```
+*Es el que lee el archivo de configuración y configura el **QSerialPort***
+
+```g++
+void UsbHandler::listen(void *buffer, uint16_t size) {
+    this->buffer = buffer;
+    this->size = size;
+    this->loading = true;
+}
+```
+*Al llamar a este metodo se settean las variables para que empiece a leer del Serial*
+
+```c++
+void UsbHandler::send(void *buffer, uint16_t size) {
+    serialPort.write(static_cast<char*>(buffer), size);
+}
+```
+*Envía el mensaje a r2d2*
+
+```c++
+void UsbHandler::run() {
+    while(ALLWAYS) {
+        if (loading) read();
+    }
+}
+```
+*Basicamente es el while infinito que está constantemente leyendo el siguiente byte del Serial.*
+
+```c++
+void UsbHandler::read() {
+    qint64 readedBytes = serialPort.read(static_cast<char*>(buffer), size);
+    while (readedBytes < size) {
+        serialPort.waitForReadyRead();
+        readedBytes+= serialPort.read(static_cast<char*>(buffer) + readedBytes, size - readedBytes);
+    }
+    loading = false;
+    newMessage();
+}
+```
+*Lee el siguiente byte y lo va guardando en el buffer, si termina de leer lanza el evento **newMessage**.*
+
+```c++
+UsbHandler::~UsbHandler() {
+    if (this->isRunning()) {
+        this->quit();
+        this->wait();
+    }
+}
+```
+*En el destructor stopea el thread y lo apaga.*
 
