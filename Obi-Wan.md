@@ -50,3 +50,33 @@ A su vez, modifica la vesta dependiendo de lo que le diga el **JobPresenter**.
 
 * **JobPresenter:** Se para del lado del modelo, todo cambio en el modelo lo agarra el presenter y se lo envía a **ObiWanApplication** para que haga los cambio de la vista.
 A su vez, modifica el modelo dependiendo de lo que le diga **ObiWanApplication**.
+
+## obiwanapplication.h
+Si se fijan ObiWanApplication extiende de QGuiApplication y de JobManager.
+* **QGuiApplication** tiene todas las funcionalidades de QT para aplicaciones graficas a su vez hereda de QObject que es la clase mas basica integrada con QT (todo QObject puede representarse y comunicarse con el modelo QML)
+* **JobManager** es la interfaz con la que se comunica el **JobPresenter**, el JobPresenter no sabe nada de QT ni de aplicacion, pero si conoce los metodos de **JobManager**
+
+```c++
+Q_OBJECT
+    Q_PROPERTY(int cubeSize READ getNewCubeSize WRITE setNewCubeSize NOTIFY newCubePrepare)
+    Q_PROPERTY(int cutSize READ getCutSize WRITE setCutSize NOTIFY newCut)
+    Q_PROPERTY(void newAck NOTIFY newAck)
+```
+*Estos son metadatos de QT (no es de c++) nos sirve para comunicar el código c++ con la interface grafica en qml, se puede ver como eventos que se envían desde c++ que recibe el qml*
+
+```c++
+signals:
+    void newCubePrepare(int cubeSize);
+    void newCut(int cutSize);
+    void newAck();
+```
+*Estos 3 son los eventos que van a llegar a qml desde la app, son para el dibujito del cubo, en el codigo c++ se ejecuta escribiendo `emit newCubePrepare(300);` por ejemplo para mandar el evento de que hay un nuevo cubo de 300mm*
+
+```c++
+public slots:
+    void newJob(QString name, unsigned int quantity, unsigned int size, int measure, int state, int priority, QDateTime date);
+    QSqlTableModel& getModel();
+```
+*Esto es parecido a signals pero al revez, o sea son metodos en c++ que se ejecutan desde qml*
+
+## obiwanapplication.cpp
